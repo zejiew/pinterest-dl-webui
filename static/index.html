@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Pinterest 预览与收藏夹下载器</title>
+  <style>
+    :root {
+      --red: #e60023;
+      --red-hover: #ad081b;
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #111111;
+      --muted: #666666;
+      --border: #e5e7eb;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .brand-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--red);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+    }
+    .auth-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      background: #f1f3f5;
+      color: #495057;
+    }
+    .badge.ok {
+      background: #e6f4ea;
+      color: #137333;
+    }
+    button {
+      border: none;
+      border-radius: 999px;
+      padding: 9px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--red); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--red-hover); }
+    .btn-secondary { background: #efefef; color: var(--text); }
+    .btn-secondary:hover:not(:disabled) { background: #e2e2e2; }
+    .btn-outline { background: #fff; border: 1px solid var(--border); color: var(--text); }
+    .btn-outline:hover:not(:disabled) { background: #f8f9fa; }
+
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px 24px 60px;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .tab-btn.active {
+      background: var(--text);
+      color: #fff;
+    }
+    .panel {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+      margin-bottom: 18px;
+    }
+    .url-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    input[type="text"], input[type="url"], select {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 14px;
+      outline: none;
+      background: #fff;
+    }
+    input[type="url"]:focus, input[type="text"]:focus, select:focus {
+      border-color: var(--text);
+    }
+    .url-input { flex: 1; min-width: 280px; }
+    .hint {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .link-chip {
+      color: var(--red);
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    /* Boards Grid */
+    .boards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .board-card {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      background: #fff;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .board-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.08);
+    }
+    .board-cover {
+      height: 130px;
+      background: #f0f0f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #999;
+      font-size: 13px;
+    }
+    .board-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .board-info {
+      padding: 10px 12px;
+    }
+    .board-name {
+      font-weight: 600;
+      font-size: 14px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .board-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* Toolbar */
+    .toolbar {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      position: sticky;
+      top: 66px;
+      z-index: 40;
+    }
+    .toolbar-left, .toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Progress bar */
+    .progress-box {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      border-left: 4px solid var(--red);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+      display: none;
+    }
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: #eee;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--red);
+      width: 0%;
+      transition: width 0.25s;
+    }
+
+    /* Pins Grid */
+    .pins-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    .pin-card {
+      background: var(--card);
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid transparent;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      position: relative;
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+      display: flex;
+      flex-direction: column;
+    }
+    .pin-card:hover { transform: translateY(-2px); }
+    .pin-card.selected {
+      border-color: var(--red);
+      box-shadow: 0 4px 14px rgba(230, 0, 35, 0.18);
+    }
+    .pin-thumb-wrap {
+      position: relative;
+      background: #efefef;
+      aspect-ratio: 3 / 4;
+      overflow: hidden;
+    }
+    .pin-thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .pin-check {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.92);
+      border: 2px solid #ccc;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+    }
+    .pin-card.selected .pin-check {
+      background: var(--red);
+      border-color: var(--red);
+    }
+    .pin-zoom {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.62);
+      color: #fff;
+      font-size: 11px;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+    .pin-card:hover .pin-zoom { opacity: 1; }
+    .pin-footer {
+      padding: 8px 10px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .pin-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+      color: var(--text);
+    }
+    .pin-dim { font-size: 11px; flex-shrink: 0; }
+
+    /* Modal */
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 24px;
+    }
+    .modal.open { display: flex; }
+    .modal-content {
+      background: #fff;
+      border-radius: 16px;
+      max-width: 90vw;
+      max-height: 90vh;
+      overflow: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+    }
+    .modal-content img {
+      max-width: 82vw;
+      max-height: 74vh;
+      object-fit: contain;
+      border-radius: 10px;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 50px 20px;
+      color: var(--muted);
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-dot">P</div>
+      <span>Pinterest 预览与收藏夹下载器</span>
+    </div>
+    <div class="auth-bar">
+      <span id="authBadge" class="badge">检测登录状态中...</span>
+      <button id="btnLogin" class="btn-primary" onclick="openLogin()">登录 Pinterest 账号</button>
+      <button id="btnCheckAuth" class="btn-secondary" onclick="completeLoginAndRefresh()">检测/完成登录</button>
+      <button id="btnLogout" class="btn-outline hidden" onclick="logout()">退出登录</button>
+      <button class="btn-outline" onclick="openFolder()">打开下载目录</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="tabs">
+      <button id="tabUrlBtn" class="tab-btn active" onclick="switchTab('url')">链接解析预览</button>
+      <button id="tabBoardsBtn" class="tab-btn" onclick="switchTab('boards')">我的账号收藏夹</button>
+    </div>
+
+    <!-- Tab 1: URL Extract -->
+    <section id="tabUrl" class="panel">
+      <div class="url-row">
+        <input id="urlInput" class="url-input" type="url" placeholder="粘贴 Pinterest 链接（news_hub / 画板 / Pin / 搜索页）..." />
+        <select id="scrollSelect" title="页面向下滚动次数，越多加载的图片越多">
+          <option value="3">滚动 3 次（快速）</option>
+          <option value="6" selected>滚动 6 次（推荐）</option>
+          <option value="12">滚动 12 次（深度）</option>
+          <option value="20">滚动 20 次（大量）</option>
+        </select>
+        <button id="btnExtract" class="btn-primary" onclick="extractFromUrl()">解析预览</button>
+      </div>
+      <div class="hint">
+        <span>提示：像 <code>news_hub</code> 这类个性化推荐页，建议先点击右上角“登录 Pinterest 账号”以获取完整图片列表。</span>
+        <span class="link-chip" onclick="fillExampleUrl()">填入示例 news_hub 链接</span>
+      </div>
+    </section>
+
+    <!-- Tab 2: User Boards -->
+    <section id="tabBoards" class="panel hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <strong>我的 Pinterest 收藏夹 (Boards)</strong>
+          <div style="font-size:12px; color:var(--muted); margin-top:4px;">点击任意收藏夹即可加载内部图片并勾选下载。</div>
+        </div>
+        <button id="btnLoadBoards" class="btn-primary" onclick="loadBoards()">刷新我的收藏夹</button>
+      </div>
+      <div id="boardsContainer" class="boards-grid"></div>
+    </section>
+
+    <!-- Download Progress -->
+    <div id="progressBox" class="progress-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong id="progressTitle">正在下载...</strong>
+        <span id="progressStats" style="font-size:13px; color:var(--muted);">0 / 0</span>
+      </div>
+      <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+      <div id="progressDetail" style="font-size:12px; color:var(--muted);"></div>
+    </div>
+
+    <!-- Action Toolbar -->
+    <div id="toolbar" class="toolbar hidden">
+      <div class="toolbar-left">
+        <strong id="resultSummary">共 0 张图片</strong>
+        <span id="selectedBadge" class="badge">已选 0 张</span>
+        <button class="btn-secondary" onclick="selectAll(true)">全选</button>
+        <button class="btn-secondary" onclick="selectAll(false)">取消全选</button>
+        <button class="btn-secondary" onclick="invertSelection()">反选</button>
+      </div>
+      <div class="toolbar-right">
+        <label style="font-size:13px; display:flex; align-items:center; gap:5px; cursor:pointer;">
+          <input id="preferOriginal" type="checkbox" checked />
+          优先下载原图
+        </label>
+        <input id="subfolderInput" type="text" value="pinterest" placeholder="保存子目录名" style="width:150px;" />
+        <button id="btnDownload" class="btn-primary" onclick="downloadSelected()">下载已选图片 (0)</button>
+      </div>
+    </div>
+
+    <!-- Preview Grid -->
+    <div id="pinsGrid" class="pins-grid"></div>
+    <div id="emptyState" class="empty-state">
+      输入 Pinterest 链接并点击“解析预览”，或切换到“我的账号收藏夹”加载您的画板。
+    </div>
+  </main>
+
+  <!-- Lightbox Modal -->
+  <div id="modal" class="modal" onclick="closeModal(event)">
+    <div class="modal-content" onclick="event.stopPropagation()">
+      <img id="modalImg" src="" alt="" referrerpolicy="no-referrer" />
+      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; justify-content:center;">
+        <span id="modalInfo" style="font-size:13px; color:var(--muted);"></span>
+        <a id="modalLink" href="#" target="_blank" style="font-size:13px; color:var(--red);">在 Pinterest 打开原页面</a>
+        <button class="btn-secondary" onclick="closeModal()">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const EXAMPLE_URL = "https://www.pinterest.com/news_hub/4106853447856868673/?landing_page=hf&utm_campaign=HOMEFEED_DIGEST_PINS&utm_medium=2902&utm_source=67&e_t=497d76daadfa4f19938c09c2c4fe68ec%3A215&tracking_id=497d76daadfa4f19938c09c2c4fe68ec&snapshot_id=b8f36305f2b640a08a65dda6ec89cd7d";
+
+    let currentPins = [];
+    let selectedIds = new Set();
+    let pollTimer = null;
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `请求失败 (${res.status})`);
+      }
+      return data;
+    }
+
+    function fillExampleUrl() {
+      document.getElementById("urlInput").value = EXAMPLE_URL;
+    }
+
+    function switchTab(tab) {
+      const isUrl = tab === "url";
+      document.getElementById("tabUrl").classList.toggle("hidden", !isUrl);
+      document.getElementById("tabBoards").classList.toggle("hidden", isUrl);
+      document.getElementById("tabUrlBtn").classList.toggle("active", isUrl);
+      document.getElementById("tabBoardsBtn").classList.toggle("active", !isUrl);
+    }
+
+    async function refreshAuthStatus() {
+      const badge = document.getElementById("authBadge");
+      const btnLogout = document.getElementById("btnLogout");
+      try {
+        const data = await api("/api/auth/status");
+        if (data.logged_in) {
+          badge.textContent = data.username ? `已登录: @${data.username}` : "已登录 Pinterest";
+          badge.className = "badge ok";
+          btnLogout.classList.remove("hidden");
+        } else {
+          badge.textContent = data.login_window_open ? "请在弹出窗口中登录..." : "未登录";
+          badge.className = "badge";
+          btnLogout.classList.add("hidden");
+        }
+      } catch (e) {
+        badge.textContent = "状态检测失败";
+        badge.className = "badge";
+      }
+    }
+
+    async function openLogin() {
+      try {
+        const res = await api("/api/auth/login", { method: "POST" });
+        alert(res.message);
+        refreshAuthStatus();
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    async function completeLoginAndRefresh() {
+      const btn = document.getElementById("btnCheckAuth");
+      btn.disabled = true;
+      btn.textContent = "检测中...";
+      try {
+        await api("/api/auth/complete", { method: "POST" });
+        await refreshAuthStatus();
+      } catch (e) {
+        alert(e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "检测/完成登录";
+      }
+    }
+
+    async function logout() {
+      if (!confirm("确定要清除本地保存的 Pinterest 登录状态吗？")) return;
+      await api("/api/auth/logout", { method: "POST" });
+      await refreshAuthStatus();
+    }
+
+    async function openFolder() {
+      const subfolder = document.getElementById("subfolderInput").value.trim();
+      await api(`/api/open-folder?subfolder=${encodeURIComponent(subfolder)}`, { method: "POST" });
+    }
+
+    async function extractFromUrl(overrideUrl = null, customFolder = null) {
+      const url = (overrideUrl || document.getElementById("urlInput").value).trim();
+      if (!url) return alert("请输入 Pinterest 链接");
+
+      const maxScrolls = parseInt(document.getElementById("scrollSelect").value, 10) || 6;
+      const btn = document.getElementById("btnExtract");
+      const empty = document.getElementById("emptyState");
+      btn.disabled = true;
+      btn.textContent = "正在解析...";
+      empty.classList.remove("hidden");
+      empty.textContent = "正在启动浏览器加载页面并提取高清图片，请稍候...";
+
+      try {
+        const data = await api("/api/extract", {
+          method: "POST",
+          body: JSON.stringify({ url, max_scrolls: maxScrolls }),
+        });
+        currentPins = data.pins || [];
+        selectedIds.clear();
+        if (customFolder) {
+          document.getElementById("subfolderInput").value = customFolder;
+        } else if (url.includes("news_hub")) {
+          document.getElementById("subfolderInput").value = "news_hub";
+        }
+        renderPins();
+        if (currentPins.length === 0) {
+          empty.textContent = "未提取到图片。如果是需要登录的页面，请先登录 Pinterest 账号后再试。";
+        }
+      } catch (e) {
+        alert(e.message);
+        empty.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "解析预览";
+      }
+    }
+
+    async function loadBoards() {
+      const btn = document.getElementById("btnLoadBoards");
+      const container = document.getElementById("boardsContainer");
+      btn.disabled = true;
+      btn.textContent = "加载中...";
+      container.innerHTML = "<div style='color:var(--muted); font-size:13px;'>正在获取您的收藏夹列表...</div>";
+
+      try {
+        const data = await api("/api/boards");
+        if (!data.logged_in) {
+          container.innerHTML = "<div style='color:var(--red); font-size:13px;'>您尚未登录，请先点击右上角“登录 Pinterest 账号”。</div>";
+          return;
+        }
+        const boards = data.boards || [];
+        if (boards.length === 0) {
+          container.innerHTML = "<div style='color:var(--muted); font-size:13px;'>未找到收藏夹。</div>";
+          return;
+        }
+        container.innerHTML = "";
+        for (const b of boards) {
+          const card = document.createElement("div");
+          card.className = "board-card";
+          card.onclick = () => extractFromUrl(b.url, b.name);
+          card.innerHTML = `
+            <div class="board-cover">
+              ${b.cover_url ? `<img src="${b.cover_url}" referrerpolicy="no-referrer" onerror="proxyFallback(this, '${escapeAttr(b.cover_url)}')" alt="">` : "暂无封面"}
+            </div>
+            <div class="board-info">
+              <div class="board-name" title="${escapeHtml(b.name)}">${escapeHtml(b.name)}</div>
+              <div class="board-meta">${b.pin_count != null ? `${b.pin_count} 个 Pin` : "点击加载图片"}</div>
+            </div>
+          `;
+          container.appendChild(card);
+        }
+      } catch (e) {
+        container.innerHTML = `<div style="color:var(--red); font-size:13px;">${escapeHtml(e.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "刷新我的收藏夹";
+      }
+    }
+
+    function renderPins() {
+      const grid = document.getElementById("pinsGrid");
+      const toolbar = document.getElementById("toolbar");
+      const empty = document.getElementById("emptyState");
+      grid.innerHTML = "";
+
+      if (currentPins.length === 0) {
+        toolbar.classList.add("hidden");
+        empty.classList.remove("hidden");
+        return;
+      }
+
+      toolbar.classList.remove("hidden");
+      empty.classList.add("hidden");
+      document.getElementById("resultSummary").textContent = `共 ${currentPins.length} 张图片`;
+
+      for (const pin of currentPins) {
+        const card = document.createElement("div");
+        card.className = "pin-card" + (selectedIds.has(pin.id) ? " selected" : "");
+        card.dataset.id = pin.id;
+        card.onclick = () => togglePin(pin.id);
+
+        const dimText = pin.width && pin.height ? `${pin.width}×${pin.height}` : "";
+        card.innerHTML = `
+          <div class="pin-thumb-wrap">
+            <img src="${pin.thumb_url}" loading="lazy" referrerpolicy="no-referrer" onerror="proxyFallback(this, '${escapeAttr(pin.thumb_url)}')" alt="" />
+            <div class="pin-check">✓</div>
+            <div class="pin-zoom" onclick="openModal(event, '${escapeAttr(pin.id)}')">查看大图</div>
+          </div>
+          <div class="pin-footer">
+            <span class="pin-title" title="${escapeHtml(pin.title || pin.id)}">${escapeHtml(pin.title || `Pin ${pin.id}`)}</span>
+            <span class="pin-dim">${dimText}</span>
+          </div>
+        `;
+        grid.appendChild(card);
+      }
+      updateSelectionUI();
+    }
+
+    function togglePin(id) {
+      if (selectedIds.has(id)) selectedIds.delete(id);
+      else selectedIds.add(id);
+      const card = document.querySelector(`.pin-card[data-id="${CSS.escape(id)}"]`);
+      if (card) card.classList.toggle("selected", selectedIds.has(id));
+      updateSelectionUI();
+    }
+
+    function selectAll(checked) {
+      if (checked) currentPins.forEach(p => selectedIds.add(p.id));
+      else selectedIds.clear();
+      document.querySelectorAll(".pin-card").forEach(c => c.classList.toggle("selected", checked));
+      updateSelectionUI();
+    }
+
+    function invertSelection() {
+      for (const p of currentPins) {
+        if (selectedIds.has(p.id)) selectedIds.delete(p.id);
+        else selectedIds.add(p.id);
+      }
+      document.querySelectorAll(".pin-card").forEach(c => {
+        c.classList.toggle("selected", selectedIds.has(c.dataset.id));
+      });
+      updateSelectionUI();
+    }
+
+    function updateSelectionUI() {
+      const count = selectedIds.size;
+      document.getElementById("selectedBadge").textContent = `已选 ${count} 张`;
+      document.getElementById("btnDownload").textContent = `下载已选图片 (${count})`;
+      document.getElementById("btnDownload").disabled = count === 0;
+    }
+
+    async function downloadSelected() {
+      const items = currentPins.filter(p => selectedIds.has(p.id));
+      if (items.length === 0) return;
+
+      const subfolder = document.getElementById("subfolderInput").value.trim() || "pinterest";
+      const preferOriginal = document.getElementById("preferOriginal").checked;
+
+      try {
+        const res = await api("/api/download", {
+          method: "POST",
+          body: JSON.stringify({ items, subfolder, prefer_original: preferOriginal }),
+        });
+        showProgress(res.task_id);
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    function showProgress(taskId) {
+      const box = document.getElementById("progressBox");
+      const title = document.getElementById("progressTitle");
+      const stats = document.getElementById("progressStats");
+      const fill = document.getElementById("progressFill");
+      const detail = document.getElementById("progressDetail");
+
+      box.style.display = "block";
+      if (pollTimer) clearInterval(pollTimer);
+
+      pollTimer = setInterval(async () => {
+        try {
+          const t = await api(`/api/download/${taskId}`);
+          const done = t.completed + t.failed;
+          const pct = t.total ? Math.round((done / t.total) * 100) : 0;
+          fill.style.width = `${pct}%`;
+          stats.textContent = `${t.completed} 成功 / ${t.failed} 失败 / 共 ${t.total}`;
+          detail.textContent = t.status === "done"
+            ? `下载完成！保存位置：${t.folder}`
+            : `正在保存：${t.current_file || "..."}`;
+          title.textContent = t.status === "done" ? "下载完成" : "正在并发下载图片...";
+          if (t.status === "done") {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+        } catch (e) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+      }, 600);
+    }
+
+    function proxyFallback(imgEl, rawUrl) {
+      if (!imgEl.dataset.proxied && rawUrl) {
+        imgEl.dataset.proxied = "1";
+        imgEl.src = `/api/proxy-img?url=${encodeURIComponent(rawUrl)}`;
+      }
+    }
+
+    function openModal(event, id) {
+      event.stopPropagation();
+      const pin = currentPins.find(p => p.id === id);
+      if (!pin) return;
+      const modalImg = document.getElementById("modalImg");
+      const targetUrl = pin.orig_url || pin.thumb_url;
+      modalImg.dataset.proxied = "";
+      modalImg.onerror = () => proxyFallback(modalImg, targetUrl);
+      modalImg.src = targetUrl;
+      document.getElementById("modalInfo").textContent = `${pin.title || pin.id} (${pin.width || "?"}×${pin.height || "?"})`;
+      const link = document.getElementById("modalLink");
+      if (pin.pin_url) {
+        link.href = pin.pin_url;
+        link.style.display = "inline";
+      } else {
+        link.style.display = "none";
+      }
+      document.getElementById("modal").classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("modal").classList.remove("open");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+    function escapeAttr(str) {
+      return String(str || "").replace(/'/g, "\\'");
+    }
+
+    refreshAuthStatus();
+  </script>
+</body>
+</html>
